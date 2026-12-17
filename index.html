@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VENNELA // SOLAR NEURAL HUD</title>
+  <style>
+    :root {
+      --bg-deep: #050403;
+      --bg-glass: rgba(16, 11, 5, 0.78);
+      --accent: #ff9f1c;
+      --accent-hot: #ffd166;
+      --accent-glow: rgba(255, 159, 28, 0.34);
+      --border: rgba(255, 159, 28, 0.34);
+      --text-main: #fff4e0;
+      --text-dim: #b58d57;
+      --ok: #ffb703;
+      --warn: #fb7185;
+    }
+
+    body[data-mood="PLAYFUL"] {
+      --accent: #ff7b00;
+      --accent-hot: #ffea00;
+      --accent-glow: rgba(255, 123, 0, 0.38);
+      --border: rgba(255, 183, 3, 0.38);
+    }
+
+    body[data-mood="COMFORT"] {
+      --accent: #f59e0b;
+      --accent-hot: #fde68a;
+      --accent-glow: rgba(245, 158, 11, 0.32);
+      --border: rgba(245, 158, 11, 0.32);
+    }
+
+    body[data-mood="FOCUS"] {
+      --accent: #ff9f1c;
+      --accent-hot: #ffd166;
+      --accent-glow: rgba(255, 159, 28, 0.42);
+      --border: rgba(255, 159, 28, 0.42);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 50% 24%, var(--accent-glow), transparent 54%),
+        linear-gradient(180deg, #040302 0%, var(--bg-deep) 65%, #020201 100%);
+      color: var(--text-main);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      padding: 14px;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 183, 3, 0.018) 0px,
+        rgba(255, 183, 3, 0.018) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+      z-index: 0;
+    }
+
+    .hud-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .glass {
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 0 26px rgba(0, 0, 0, 0.65), inset 0 0 18px rgba(255, 159, 28, 0.05);
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      letter-spacing: 0.24em;
+      font-weight: 700;
+      color: var(--accent-hot);
+      text-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    .brand-sub {
+      font-size: 0.68rem;
+      letter-spacing: 0.16em;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 0.68rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(255, 159, 28, 0.08);
+      color: var(--accent-hot);
+      letter-spacing: 0.08em;
+    }
+
+    .auth-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      padding: 10px 14px;
+    }
+
+    input, select, textarea {
+      background: rgba(8, 6, 3, 0.88);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-family: inherit;
+      font-size: 0.84rem;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent-hot);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .core-stage {
+      position: relative;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Corner HUD brackets matching reference telemetry look */
+    .core-stage::before,
+    .core-stage::after {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-color: var(--accent);
+      opacity: 0.65;
+      pointer-events: none;
+    }
+
+    .core-stage::before {
+      top: 8px;
+      left: 8px;
+      border-top: 2px solid var(--accent);
+      border-left: 2px solid var(--accent);
+    }
+
+    .core-stage::after {
+      bottom: 8px;
+      right: 8px;
+      border-bottom: 2px solid var(--accent);
+      border-right: 2px solid var(--accent);
+    }
+
+    #vennelaCoreCanvas {
+      width: 250px;
+      height: 250px;
+      display: block;
+    }
+
+    .core-state {
+      font-size: 0.74rem;
+      letter-spacing: 0.2em;
+      color: var(--accent-hot);
+      text-transform: uppercase;
+    }
+
+    .status-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .status-cell {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 159, 28, 0.14);
+      background: rgba(6, 4, 2, 0.72);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+    }
+
+    .status-label {
+      color: var(--text-dim);
+      letter-spacing: 0.08em;
+    }
+
+    .status-val {
+      color: var(--ok);
+      font-weight: 700;
+    }
+
+    .status-val.locked {
+      color: var(--warn);
+    }
+
+    .stream-box {
+      padding: 12px 14px;
+      min-height: 210px;
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .msg {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border-left: 3px solid var(--accent);
+      background: rgba(12, 8, 4, 0.82);
+    }
+
+    .msg.user {
+      border-left-color: #cbd5e1;
+      background: rgba(20, 20, 24, 0.72);
+    }
+
+    .msg-meta {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      letter-spacing: 0.1em;
+      margin-bottom: 5px;
+    }
+
+    .raw-output {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      line-height: 1.48;
+      color: var(--text-main);
+    }
+
+    .composer {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 64px;
+      resize: vertical;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      background: rgba(255, 159, 28, 0.12);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 0.76rem;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background: rgba(255, 159, 28, 0.24);
+      border-color: var(--accent-hot);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #140b00;
+      font-weight: 700;
+      border-color: var(--accent-hot);
+    }
+  </style>
+</head>
+<body data-mood="FOCUS">
+  <div class="hud-shell">
+    <header class="glass top-bar">
+      <div>
+        <div class="brand-title">V.E.N.N.E.L.A</div>
+        <div class="brand-sub">SOLAR NEURAL CORE // RAW TELEMETRY INTERFACE</div>
+      </div>
+      <div class="badges">
+        <span class="badge" id="moodBadge">MOOD: FOCUS</span>
+        <span class="badge" id="voiceModeBadge">VOICE: ROBOTIC</span>
+      </div>
+    </header>
+
+    <section class="glass auth-row">
+      <input id="apiKeyInput" type="password" placeholder="PASTE GEMINI API KEY (STORED LOCALLY)" autocomplete="off" />
+      <select id="modelSelect">
+        <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+        <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+      </select>
+    </section>
+
+    <section class="glass core-stage">
+      <canvas id="vennelaCoreCanvas" width="250" height="250"></canvas>
+      <div class="core-state" id="coreStateLabel">CORE STANDBY // READY</div>
+
+      <div class="status-grid">
+        <div class="status-cell">
+          <span class="status-label">AI CORE</span>
+          <span class="status-val" id="statusCore">ONLINE</span>
+        </div>
+        <div class="status-cell">
+          <span class="status-label">API KEY</span>
+          <span class="status-val locked" id="statusKey">UNSET</span>
+        </div>
+        <div class="status-cell">
+          <span class="status-label">SYNTH VOICE</span>
+          <span class="status-val" id="statusVoice">MONOTONIC</span>
+        </div>
+        <div class="status-cell">
+          <span class="status-label">OUTPUT MODE</span>
+          <span class="status-val" id="statusOutput">RAW TEXT</span>
+        </div>
+      </div>
+    </section>
+
+    <main class="glass stream-box" id="chatStream">
+      <div class="msg">
+        <div class="msg-meta">VENNELA // SYSTEM BOOT</div>
+        <pre class="raw-output">VENNELA SOLAR CORE ONLINE.
+OUTPUT FORMAT: RAW PLAIN TEXT.
+VOICE SYNTHESIS: ROBOTIC / STEADY CADENCE.
+AWAITING INPUT.</pre>
+      </div>
+    </main>
+
+    <section class="glass composer">
+      <textarea id="promptInput" placeholder="Enter command or query for Vennela..."></textarea>
+      <div class="controls">
+        <button class="primary" id="sendBtn" type="button">TRANSMIT</button>
+        <button id="micBtn" type="button">MIC</button>
+        <button id="muteBtn" type="button">MUTE</button>
+        <button id="testVoiceBtn" type="button">TEST ROBOT VOICE</button>
+        <button id="clearBtn" type="button">CLEAR LOG</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    window.VennelaHUD = (() => {
+      const canvas = document.getElementById("vennelaCoreCanvas");
+      const ctx = canvas.getContext("2d");
+      let mode = "IDLE";
+      let angle = 0;
+
+      // Seeded particle swarm for fiery neural sphere look
+      const particles = Array.from({ length: 140 }, (_, i) => {
+        const theta = (i * 2.39996323) % (Math.PI * 2);
+        const radiusFactor = 0.22 + ((i * 37) % 76) / 100;
+        const speed = (0.004 + ((i * 13) % 19) / 2200) * (i % 2 === 0 ? 1 : -1);
+        const size = 1 + ((i * 7) % 3) * 0.65;
+        return { theta, radiusFactor, speed, size };
+      });
+
+      function getAccentColor() {
+        return getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#ff9f1c";
+      }
+
+      function getHotColor() {
+        return getComputedStyle(document.body).getPropertyValue("--accent-hot").trim() || "#ffd166";
+      }
+
+      function setMode(nextMode) {
+        mode = nextMode;
+        const label = document.getElementById("coreStateLabel");
+        const map = {
+          IDLE: "CORE STANDBY // READY",
+          LISTENING: "AUDIO INPUT // LISTENING",
+          THINKING: "NEURAL MATRIX // COMPUTING",
+          SPEAKING: "VOCAL SYNTHESIS // TRANSMITTING"
+        };
+        if (label) label.textContent = map[nextMode] || "CORE ACTIVE";
+      }
+
+      function toRawText(input) {
+        if (input == null) return "";
+        return String(input)
+          .replace(/\r\n/g, "\n")
+          .replace(/```[a-zA-Z0-9_-]*\n?/g, "")
+          .replace(/```/g, "")
+          .replace(/\*\*(.*?)\*\*/g, "$1")
+          .replace(/\*(.*?)\*/g, "$1")
+          .replace(/`([^`]+)`/g, "$1")
+          .replace(/^#{1,6}\s+/gm, "");
+      }
+
+      function appendRawMessage(sender, text, isUser = false) {
+        const stream = document.getElementById("chatStream");
+        if (!stream) return;
+        const card = document.createElement("div");
+        card.className = "msg" + (isUser ? " user" : "");
+
+        const meta = document.createElement("div");
+        meta.className = "msg-meta";
+        const stamp = new Date().toLocaleTimeString([], { hour12: false });
+        meta.textContent = `${sender} // ${stamp}`;
+
+        const pre = document.createElement("pre");
+        pre.className = "raw-output";
+        pre.textContent = toRawText(text);
+
+        card.appendChild(meta);
+        card.appendChild(pre);
+        stream.appendChild(card);
+        stream.scrollTop = stream.scrollHeight;
+      }
+
+      function render(now) {
+        const energyMult = mode === "THINKING" ? 2.4 : mode === "SPEAKING" ? 1.8 : 1.0;
+        angle += 0.008 * energyMult;
+
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const maxR = 104;
+        const accent = getAccentColor();
+        const hot = getHotColor();
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Ambient solar core glow
+        const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxR + 12);
+        aura.addColorStop(0, hot);
+        aura.addColorStop(0.28, accent);
+        aura.addColorStop(0.68, "rgba(255, 115, 0, 0.14)");
+        aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, maxR + 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer telemetry tick ring
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle * 0.35);
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.65;
+        for (let i = 0; i < 48; i++) {
+          const a = (i / 48) * Math.PI * 2;
+          const inner = i % 6 === 0 ? maxR - 8 : maxR - 3;
+          ctx.lineWidth = i % 6 === 0 ? 2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+          ctx.lineTo(Math.cos(a) * maxR, Math.sin(a) * maxR);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Orbiting neural particle filaments
+        ctx.save();
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = 10;
+        for (const p of particles) {
+          p.theta += p.speed * energyMult;
+          const jitter =
+            mode === "SPEAKING"
+              ? Math.sin(now * 0.02 + p.theta * 3) * 5
+              : Math.cos(now * 0.006 + p.theta * 2) * 2;
+          const r = p.radiusFactor * (maxR - 14) + jitter;
+          const px = cx + Math.cos(p.theta) * r;
+          const py = cy + Math.sin(p.theta) * r;
+
+          ctx.fillStyle = p.radiusFactor < 0.42 ? hot : accent;
+          ctx.globalAlpha = 0.45 + p.radiusFactor * 0.5;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Inner pulsing singularity
+        const coreR =
+          mode === "SPEAKING"
+            ? 19 + Math.sin(now * 0.025) * 6
+            : mode === "THINKING"
+            ? 17 + Math.sin(now * 0.015) * 3.5
+            : 15 + Math.sin(now * 0.005) * 2;
+
+        ctx.save();
+        ctx.fillStyle = hot;
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+
+      return { setMode, appendRawMessage, toRawText };
+    })();
+  </script>
+
+  <script src="persona.js"></script>
+  <script src="tools.js"></script>
+  <script src="brain.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
